@@ -1,0 +1,65 @@
+name: Build macOS app
+
+on:
+  push:
+    branches: [main]   # run on pushes to main (adjust as needed)
+
+jobs:
+  build_core_arm64:
+    runs-on: macos-12
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v3
+
+      - name: Setup Racket
+        uses: Bogdanp/setup-racket@v1.10
+
+      - name: Install Noise (core dependency)
+        run: |
+          mkdir -p ../../sandbox/Noise
+          git clone --depth 1 --branch racket-8.10 https://github.com/Bogdanp/Noise ../../sandbox/Noise
+
+#      - name: Prepare secrets
+#        env:
+#          LICENSE_SECRET: ${{ secrets.LICENSE_SECRET }}
+#          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+#        run: |
+#          echo -n "$LICENSE_SECRET" | base64 --decode -o core/secrets/license-secret.txt
+#          echo -n "$SENTRY_DSN" | base64 --decode -o core/secrets/sentry-dsn.txt
+
+      - name: Build core (arm64)
+        run: |
+          raco cross \
+            --target aarch64-macosx \
+            --version 8.10 \
+            -- pkg install -D --batch --auto ../../sandbox/Noise/Racket/noise-serde-lib/
+          raco cross \
+            --target aarch64-macosx \
+            --version 8.10 \
+            -- pkg install -D --batch --auto --name franz core/
+
+      - name: Show your work
+        run: find FranzCocoa/resources
+
+      - name: Upload core artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: core-arm64
+          path: |
+            FranzCocoa/resources/core-arm64.zo
+            FranzCocoa/resources/runtime-arm64/
+
+  build_core_x86_64:   # (repeat similar steps for x86_64 – omitted for brevity)
+    runs-on: macos-12
+
+  build_app:
+    runs-on: macos-12
+    needs: [build_core_arm64, build_core_x86_64]   # wait for core builds
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v3
+
+#      - name: Build the app (full)
+#        run: |
+#          # This is a placeholder – replace with your own `raco cross` commands or call the "build_app" job from the original file.
+#          echo "Build app here..."
