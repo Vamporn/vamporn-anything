@@ -5,6 +5,9 @@ on:
     branches: [main]   # run on pushes to main (adjust as needed)
 
 jobs:
+  # ------------------------------------------------------------------
+  # 1️⃣ Build core libraries for Apple Silicon (aarch64‑macosx)
+  # ------------------------------------------------------------------
   build_core_arm64:
     runs-on: macos-12
     steps:
@@ -24,11 +27,11 @@ jobs:
           raco cross \
             --target aarch64-macosx \
             --version 8.10 \
-            -- pkg install -D --batch --auto ../../sandbox/Noise/Racket/noise-serde-lib/
+            pkg install -D --batch --auto ../../sandbox/Noise/Racket/noise-serde-lib/
           raco cross \
             --target aarch64-macosx \
             --version 8.10 \
-            -- pkg install -D --batch --auto --name franz core/
+            pkg install -D --batch --auto --name franz core/
 
       - name: Show your work
         run: find FranzCocoa/resources
@@ -41,12 +44,49 @@ jobs:
             FranzCocoa/resources/core-arm64.zo
             FranzCocoa/resources/runtime-arm64/
 
-  build_core_x86_64:   # (repeat similar steps for x86_64 – omitted for brevity)
+  # ------------------------------------------------------------------
+  # 2️⃣ Build core libraries for Intel (x86_64‑macosx) – omitted for brevity
+  #    (repeat the same steps as above but with --target x86_64-macosx)
+  # ------------------------------------------------------------------
+  build_core_x86_64:
     runs-on: macos-12
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v3
 
+      - name: Setup Racket
+        uses: Bogdanp/setup-racket@v1.10
+
+      - name: Install Noise (core dependency)
+        run: |
+          mkdir -p ../../sandbox/Noise
+          git clone --depth 1 --branch racket-8.10 https://github.com/Bogdanp/Noise ../../sandbox/Noise
+
+      - name: Build core (x86_64)
+        run: |
+          raco cross \
+            --target x86_64-macosx \
+            --version 8.10 \
+            pkg install -D --batch --auto ../../sandbox/Noise/Racket/noise-serde-lib/
+          raco cross \
+            --target x86_64-macosx \
+            --version 8.10 \
+            pkg install -D --batch --auto --name franz core/
+
+      - name: Upload core artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: core-x86_64
+          path: |
+            FranzCocoa/resources/core-x86_64.zo
+            FranzCocoa/resources/runtime-x86_64/
+
+  # ------------------------------------------------------------------
+  # 3️⃣ Build the full application (arm64 + x86_64) and upload it
+  # ------------------------------------------------------------------
   build_app:
     runs-on: macos-12
-    needs: [build_core_arm64, build_core_x86_64]   # wait until core builds finish
+    needs: [build_core_arm64, build_core_x86_64]   # wait for core jobs to finish
 
     steps:
       - name: Checkout source
@@ -55,21 +95,28 @@ jobs:
       - name: Setup Racket (if not already done)
         uses: Bogdanp/setup-racket@v1.10
 
+      # ---- Build for arm64 -------------------------------------------------
       - name: Build for arm64
         run: |
-          raco cross --target aarch64-macosx --version 8.10 \
-            pkg install -D --batch --auto ...   # add your deps here
+          raco cross \
+            --target aarch64-macosx \
+            --version 8.10 \
+            pkg install -D --batch --auto ../../sandbox/Noise/Racket/noise-serde-lib/
           raco build --target aarch64-macosx ...
 
+      # ---- Build for x86_64 -------------------------------------------------
       - name: Build for x86_64
         run: |
-          raco cross --target x86_64-macosx --version 8.10 \
-            pkg install -D --batch --auto ...
+          raco cross \
+            --target x86_64-macosx \
+            --version 8.10 \
+            pkg install -D --batch --auto ../../sandbox/Noise/Racket/noise-serde-lib/
           raco build --target x86_64-macosx ...
 
-      - name: Upload full app artifacts (DMG or .app)
+      # ---- Upload the final bundle (DMG or .app) ---------------------------
+      - name: Upload full app artifacts
         uses: actions/upload-artifact@v3
         with:
           name: full-app
           path: |
-            build/Vamporn-Anything.app   # or *.app bundle
+            build/Vamporn-Anything.app   # <-- replace with your actual artifact name/location
