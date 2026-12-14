@@ -19,14 +19,6 @@ jobs:
           mkdir -p ../../sandbox/Noise
           git clone --depth 1 --branch racket-8.10 https://github.com/Bogdanp/Noise ../../sandbox/Noise
 
-#      - name: Prepare secrets
-#        env:
-#          LICENSE_SECRET: ${{ secrets.LICENSE_SECRET }}
-#          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-#        run: |
-#          echo -n "$LICENSE_SECRET" | base64 --decode -o core/secrets/license-secret.txt
-#          echo -n "$SENTRY_DSN" | base64 --decode -o core/secrets/sentry-dsn.txt
-
       - name: Build core (arm64)
         run: |
           raco cross \
@@ -54,12 +46,30 @@ jobs:
 
   build_app:
     runs-on: macos-12
-    needs: [build_core_arm64, build_core_x86_64]   # wait for core builds
+    needs: [build_core_arm64, build_core_x86_64]   # wait until core builds finish
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v3
 
-#      - name: Build the app (full)
-#        run: |
-#          # This is a placeholder – replace with your own `raco cross` commands or call the "build_app" job from the original file.
-#          echo "Build app here..."
+      - name: Setup Racket (if not already done)
+        uses: Bogdanp/setup-racket@v1.10
+
+      - name: Build for arm64
+        run: |
+          raco cross --target aarch64-macosx --version 8.10 \
+            pkg install -D --batch --auto ...   # add your deps here
+          raco build --target aarch64-macosx ...
+
+      - name: Build for x86_64
+        run: |
+          raco cross --target x86_64-macosx --version 8.10 \
+            pkg install -D --batch --auto ...
+          raco build --target x86_64-macosx ...
+
+      - name: Upload full app artifacts (DMG or .app)
+        uses: actions/upload-artifact@v3
+        with:
+          name: full-app
+          path: |
+            build/Vamporn-Anything.app   # or *.app bundle
